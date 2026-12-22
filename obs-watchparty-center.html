@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YouEsports — Bigg Boss Final Watch Party (Stream Priority)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --obsidian: #050507;
+      --red: #ff2438;
+      --gold: #ffd88a;
+      --text: rgba(255, 255, 255, 0.96);
+      --font-display: 'Space Grotesk', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: var(--font-sans);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .stage-wrap {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    /* Exact 1920x1080 broadcast canvas, auto-scaled in smaller browser preview windows */
+    .canvas {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      flex: 0 0 1920px;
+      overflow: hidden;
+      transform-origin: center center;
+    }
+
+    /* Full-screen crimson/obsidian gradient backdrop with TRUE alpha-transparent
+       holes punched via SVG <mask> for the big main screen and all 3 cameras */
+    .masked-bg {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    body.no-bg .masked-bg {
+      display: none;
+    }
+
+    /* Animated rich backdrop elements clipped strictly inside the SVG mask */
+    .bg-orb {
+      transform-box: fill-box;
+      transform-origin: center center;
+    }
+    .bg-orb-a { animation: orbFloatA 16s ease-in-out infinite; }
+    .bg-orb-b { animation: orbFloatB 21s ease-in-out infinite; }
+    .bg-orb-c { animation: orbFloatC 18s ease-in-out infinite; }
+
+    .bg-beam {
+      transform-origin: center center;
+      animation: beamDrift 14s ease-in-out infinite;
+    }
+    .bg-beam-2 {
+      animation-duration: 19s;
+      animation-delay: -7s;
+    }
+
+    .bg-horizon-runner {
+      animation: horizonRun 7.5s ease-in-out infinite;
+    }
+
+    .bg-grid {
+      animation: gridBreathe 12s ease-in-out infinite;
+    }
+
+    .bg-ember {
+      transform-origin: center center;
+      animation: emberRise var(--dur, 12s) linear var(--delay, 0s) infinite;
+      opacity: 0;
+    }
+
+    /* =====================================================================
+       MAIN GRID — Zero wasted space!
+       Default layout:
+         Left  (x: 36,   w: 1360): Title + BIG 16:9 Screen (1360x765) + Scorecard Strip (1360x197)
+         Right (x: 1420, w: 464):  3 generous cameras stacked (464x316 each)
+       Use ?swap=1 to mirror cameras to the left side.
+       ===================================================================== */
+    .layout {
+      position: absolute;
+      inset: 24px 36px 26px 36px;
+      z-index: 2;
+      display: flex;
+      gap: 24px;
+    }
+
+    .layout.swap {
+      flex-direction: row-reverse;
+    }
+
+    .main-col {
+      width: 1360px;
+      flex: 0 0 1360px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Clean top text only — no dot, no box */
+    .top-bar {
+      height: 44px;
+      display: flex;
+      align-items: center;
+      margin-bottom: 10px;
+      animation: slideDown 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .event-title {
+      font-family: var(--font-display);
+      font-size: 32px;
+      font-weight: 700;
+      line-height: 1.05;
+      letter-spacing: -0.036em;
+      background: linear-gradient(180deg, #ffffff 10%, rgba(255, 255, 255, 0.7) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.65));
+    }
+
+    .event-title .brand-soft {
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.76);
+      -webkit-text-fill-color: rgba(255, 255, 255, 0.76);
+    }
+
+    /* Shared crisp frame chrome (100% transparent interior) */
+    .frame-box {
+      position: relative;
+      background: transparent;
+      border: 1.5px solid rgba(255, 255, 255, 0.18);
+      box-shadow:
+        0 26px 64px -26px rgba(0, 0, 0, 0.94),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+      overflow: visible;
+    }
+
+    body.preview-mode .frame-box::after {
+      content: attr(data-slot-guide);
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.34);
+    }
+
+    .laser-clip {
+      position: absolute;
+      inset: -1.5px;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .laser-line {
+      position: absolute;
+      top: 0;
+      left: -40%;
+      width: 45%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--red), var(--gold), transparent);
+      box-shadow: 0 0 14px var(--red);
+      animation: laserSweep 5.8s ease-in-out infinite;
+    }
+
+    .halo {
+      position: absolute;
+      inset: -2px;
+      border: 1.5px solid rgba(255, 36, 56, 0.42);
+      opacity: 0.15;
+      pointer-events: none;
+      animation: haloBreath 4.2s ease-in-out infinite;
+    }
+
+    .corner {
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      pointer-events: none;
+      border-color: rgba(255, 58, 76, 0.92);
+      border-style: solid;
+      border-width: 0;
+      filter: drop-shadow(0 0 6px rgba(255, 36, 56, 0.55));
+    }
+
+    .corner.tl { top: -2px; left: -2px; border-top-width: 2.5px; border-left-width: 2.5px; }
+    .corner.tr { top: -2px; right: -2px; border-top-width: 2.5px; border-right-width: 2.5px; }
+    .corner.bl { bottom: -2px; left: -2px; border-bottom-width: 2.5px; border-left-width: 2.5px; }
+    .corner.br { bottom: -2px; right: -2px; border-bottom-width: 2.5px; border-right-width: 2.5px; }
+
+    /* BIG PRIORITY 16:9 MAIN SCREEN: 1360 x 765 (over 50% of the entire canvas!) */
+    .screen-box {
+      width: 1360px;
+      height: 765px;
+      border-radius: 22px;
+      border-color: rgba(255, 58, 76, 0.5);
+      box-shadow:
+        0 30px 76px -24px rgba(0, 0, 0, 0.96),
+        0 0 50px -22px rgba(255, 36, 56, 0.45),
+        inset 0 0 0 1px rgba(255, 216, 138, 0.12);
+      animation: riseIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both;
+    }
+
+    .screen-box .laser-clip { border-radius: 22px; }
+    .screen-box .halo { border-radius: 24px; }
+    .screen-box .corner {
+      width: 24px;
+      height: 24px;
+      border-color: rgba(255, 216, 138, 0.92);
+      filter: drop-shadow(0 0 8px rgba(255, 200, 96, 0.55));
+    }
+    .screen-box .corner.tl { border-top-left-radius: 22px; }
+    .screen-box .corner.tr { border-top-right-radius: 22px; }
+    .screen-box .corner.bl { border-bottom-left-radius: 22px; }
+    .screen-box .corner.br { border-bottom-right-radius: 22px; }
+
+    /* Dedicated open strip right underneath the video for the Voting Scorecard (/obs?layout=lower) */
+    .scorecard-space {
+      width: 1360px;
+      height: 193px;
+      margin-top: 18px;
+      border-radius: 20px;
+      background: transparent;
+    }
+
+    body.preview-mode .scorecard-space {
+      border: 1.5px dashed rgba(255, 255, 255, 0.18);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.34);
+    }
+
+    .scorecard-space span { display: none; }
+    body.preview-mode .scorecard-space span { display: inline; }
+
+    /* Right column: 3 generous, clearly visible cameras stacked cleanly (464 x 316 each) */
+    .cam-col {
+      width: 464px;
+      flex: 0 0 464px;
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+      padding-top: 2px;
+    }
+
+    .cam-card {
+      width: 464px;
+      height: 316px;
+      border-radius: 20px;
+      animation: riseIn 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .cam-card:nth-child(1) { animation-delay: 0.12s; }
+    .cam-card:nth-child(2) { animation-delay: 0.20s; }
+    .cam-card:nth-child(3) { animation-delay: 0.28s; }
+
+    .cam-card .laser-clip { border-radius: 20px; }
+    .cam-card .halo { border-radius: 22px; }
+    .cam-card .corner { width: 18px; height: 18px; }
+    .cam-card .corner.tl { border-top-left-radius: 20px; }
+    .cam-card .corner.tr { border-top-right-radius: 20px; }
+    .cam-card .corner.bl { border-bottom-left-radius: 20px; }
+    .cam-card .corner.br { border-bottom-right-radius: 20px; }
+
+    .cam-card:nth-child(1) .laser-line { animation-delay: 1.0s; }
+    .cam-card:nth-child(2) .laser-line { animation-delay: 2.6s; }
+    .cam-card:nth-child(3) .laser-line { animation-delay: 4.2s; }
+
+    .cam-card:nth-child(2) .halo { animation-delay: 1.4s; }
+    .cam-card:nth-child(3) .halo { animation-delay: 2.8s; }
+
+    /* Middle camera gets subtle gold accent matching main screen */
+    .cam-card.center {
+      border-color: rgba(255, 62, 82, 0.48);
+      box-shadow:
+        0 24px 58px -22px rgba(0, 0, 0, 0.95),
+        0 0 34px -16px rgba(255, 36, 56, 0.42);
+    }
+
+    .cam-card.center .corner {
+      border-color: rgba(255, 216, 138, 0.92);
+      filter: drop-shadow(0 0 7px rgba(255, 200, 96, 0.52));
+    }
+
+    /* Blank nameplate pill block — drop your guest's name text right on top in OBS */
+    .nameplate {
+      position: absolute;
+      bottom: -16px;
+      left: 50%;
+      transform: translateX(-50%);
+      min-width: 196px;
+      height: 32px;
+      padding: 0 20px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(180deg, rgba(22, 16, 22, 0.96), rgba(9, 9, 13, 0.98));
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        0 10px 24px -8px rgba(0, 0, 0, 0.95);
+    }
+
+    .nameplate::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 24%;
+      right: 24%;
+      height: 1.5px;
+      background: linear-gradient(90deg, transparent, rgba(255, 36, 56, 0.85), transparent);
+    }
+
+    .cam-card.center .nameplate::before {
+      background: linear-gradient(90deg, transparent, rgba(255, 216, 138, 0.85), transparent);
+    }
+
+    .nameplate-text {
+      font-family: var(--font-display);
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: #fff;
+      white-space: nowrap;
+    }
+
+    body.hide-plates .nameplate {
+      opacity: 0;
+    }
+
+    .preview-hint {
+      display: none;
+      position: fixed;
+      bottom: 10px;
+      right: 16px;
+      z-index: 10;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(12, 12, 16, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.65);
+    }
+
+    body.preview-mode .preview-hint {
+      display: block;
+    }
+
+    @keyframes slideDown {
+      from { opacity: 0; transform: translate3d(0, -14px, 0); }
+      to   { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+
+    @keyframes riseIn {
+      from { opacity: 0; transform: translate3d(0, 20px, 0); }
+      to   { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+
+    @keyframes laserSweep {
+      0%   { transform: translateX(0); opacity: 0; }
+      18%  { opacity: 1; }
+      55%  { transform: translateX(310%); opacity: 1; }
+      72%  { opacity: 0; }
+      100% { transform: translateX(310%); opacity: 0; }
+    }
+
+    @keyframes haloBreath {
+      0%, 100% { opacity: 0.12; }
+      50%      { opacity: 0.52; }
+    }
+
+    @keyframes orbFloatA {
+      0%, 100% { transform: translate3d(-40px, -18px, 0) scale(1); opacity: 0.85; }
+      50%      { transform: translate3d(55px, 28px, 0) scale(1.1); opacity: 1; }
+    }
+
+    @keyframes orbFloatB {
+      0%, 100% { transform: translate3d(-25px, 16px, 0) scale(1.02); opacity: 0.78; }
+      50%      { transform: translate3d(48px, -38px, 0) scale(1.14); opacity: 1; }
+    }
+
+    @keyframes orbFloatC {
+      0%, 100% { transform: translate3d(30px, -24px, 0) scale(1); opacity: 0.72; }
+      50%      { transform: translate3d(-46px, 34px, 0) scale(1.12); opacity: 0.96; }
+    }
+
+    @keyframes beamDrift {
+      0%   { transform: translate3d(-260px, 0, 0) skewX(-22deg); opacity: 0; }
+      28%  { opacity: 0.55; }
+      72%  { opacity: 0.45; }
+      100% { transform: translate3d(2200px, 0, 0) skewX(-22deg); opacity: 0; }
+    }
+
+    @keyframes horizonRun {
+      0%   { transform: translate3d(-420px, 0, 0); opacity: 0; }
+      20%  { opacity: 1; }
+      80%  { opacity: 1; }
+      100% { transform: translate3d(1920px, 0, 0); opacity: 0; }
+    }
+
+    @keyframes gridBreathe {
+      0%, 100% { opacity: 0.35; }
+      50%      { opacity: 0.65; }
+    }
+
+    @keyframes emberRise {
+      0%   { transform: translate3d(0, 0, 0) scale(0.7); opacity: 0; }
+      14%  { opacity: var(--alpha, 0.75); }
+      50%  { transform: translate3d(var(--drift, 24px), -480px, 0) scale(1); opacity: var(--alpha, 0.65); }
+      86%  { opacity: var(--alpha, 0.35); }
+      100% { transform: translate3d(calc(var(--drift, 24px) * -0.5), -980px, 0) scale(0.5); opacity: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage-wrap">
+    <main class="canvas" id="canvas">
+      <!-- Real OBS red-and-black gradient backdrop with true alpha-transparent cutouts
+           for the huge 16:9 main screen and all 3 stacked cameras -->
+      <svg
+        class="masked-bg"
+        width="1920"
+        height="1080"
+        viewBox="0 0 1920 1080"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+      >
+        <defs>
+          <radialGradient id="glowTop" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#ff1f34" stop-opacity="0.56" />
+            <stop offset="40%" stop-color="#a80c1e" stop-opacity="0.28" />
+            <stop offset="72%" stop-color="#44050e" stop-opacity="0.09" />
+            <stop offset="100%" stop-color="#050507" stop-opacity="0" />
+          </radialGradient>
+          <radialGradient id="glowBottomLeft" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#e0142e" stop-opacity="0.46" />
+            <stop offset="46%" stop-color="#660816" stop-opacity="0.18" />
+            <stop offset="100%" stop-color="#050507" stop-opacity="0" />
+          </radialGradient>
+          <radialGradient id="glowRight" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#ff384e" stop-opacity="0.38" />
+            <stop offset="46%" stop-color="#7a0a1b" stop-opacity="0.16" />
+            <stop offset="100%" stop-color="#050507" stop-opacity="0" />
+          </radialGradient>
+          <radialGradient id="glowGoldAccent" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#ffd07b" stop-opacity="0.15" />
+            <stop offset="55%" stop-color="#ff2438" stop-opacity="0.06" />
+            <stop offset="100%" stop-color="#050507" stop-opacity="0" />
+          </radialGradient>
+          <linearGradient id="beamGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#ff2438" stop-opacity="0" />
+            <stop offset="50%" stop-color="#ff3b4d" stop-opacity="0.11" />
+            <stop offset="62%" stop-color="#ffd88a" stop-opacity="0.055" />
+            <stop offset="100%" stop-color="#ff2438" stop-opacity="0" />
+          </linearGradient>
+          <linearGradient id="horizonRunnerGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#ff2438" stop-opacity="0" />
+            <stop offset="48%" stop-color="#ff2438" stop-opacity="0.95" />
+            <stop offset="72%" stop-color="#ffd88a" stop-opacity="0.9" />
+            <stop offset="100%" stop-color="#ffd88a" stop-opacity="0" />
+          </linearGradient>
+          <pattern id="subtleGrid" width="64" height="64" patternUnits="userSpaceOnUse">
+            <path d="M 64 0 L 0 0 0 64" fill="none" stroke="rgba(255,255,255,0.045)" stroke-width="1" />
+          </pattern>
+          <linearGradient id="gridFade" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="white" stop-opacity="0.55" />
+            <stop offset="35%" stop-color="white" stop-opacity="0.12" />
+            <stop offset="72%" stop-color="white" stop-opacity="0.18" />
+            <stop offset="100%" stop-color="white" stop-opacity="0.7" />
+          </linearGradient>
+          <mask id="gridMask">
+            <rect x="0" y="0" width="1920" height="1080" fill="url(#gridFade)" />
+          </mask>
+          <filter id="bgNoise">
+            <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="2" stitchTiles="stitch" />
+          </filter>
+
+          <!-- White keeps backdrop visible; black punches 100% transparent holes -->
+          <mask id="cutoutMask">
+            <rect x="0" y="0" width="1920" height="1080" fill="white" />
+            <rect id="screen-hole" x="36" y="78" width="1360" height="765" rx="22" ry="22" fill="black" />
+            <rect id="cam1-hole" x="1420" y="26" width="464" height="316" rx="20" ry="20" fill="black" />
+            <rect id="cam2-hole" x="1420" y="374" width="464" height="316" rx="20" ry="20" fill="black" />
+            <rect id="cam3-hole" x="1420" y="722" width="464" height="316" rx="20" ry="20" fill="black" />
+          </mask>
+        </defs>
+
+        <g mask="url(#cutoutMask)">
+          <rect x="0" y="0" width="1920" height="1080" fill="#050507" />
+
+          <!-- Subtle architectural grid breathing softly -->
+          <rect class="bg-grid" x="0" y="0" width="1920" height="1080" fill="url(#subtleGrid)" mask="url(#gridMask)" />
+
+          <!-- Drifting rich crimson & gold ambient orbs -->
+          <ellipse class="bg-orb bg-orb-a" cx="760" cy="40" rx="820" ry="520" fill="url(#glowTop)" />
+          <ellipse class="bg-orb bg-orb-b" cx="240" cy="960" rx="700" ry="520" fill="url(#glowBottomLeft)" />
+          <ellipse class="bg-orb bg-orb-c" cx="1760" cy="520" rx="600" ry="560" fill="url(#glowRight)" />
+          <ellipse class="bg-orb bg-orb-a" cx="1160" cy="960" rx="540" ry="280" fill="url(#glowGoldAccent)" />
+
+          <!-- Slow sweeping cinematic light beams -->
+          <rect class="bg-beam" x="0" y="-80" width="260" height="1240" fill="url(#beamGrad)" />
+          <rect class="bg-beam bg-beam-2" x="0" y="-80" width="180" height="1240" fill="url(#beamGrad)" />
+
+          <!-- Rising crimson & gold embers (populated via JS) -->
+          <g id="embers-layer"></g>
+
+          <!-- Static fine cinema grain prevents gradient banding on stream encoders -->
+          <rect x="0" y="0" width="1920" height="1080" filter="url(#bgNoise)" opacity="0.035" />
+
+          <!-- Top crimson horizon + animated traveling light bead -->
+          <line x1="0" y1="1.5" x2="1920" y2="1.5" stroke="#ff2438" stroke-opacity="0.32" stroke-width="2" />
+          <rect class="bg-horizon-runner" x="0" y="0" width="380" height="3" fill="url(#horizonRunnerGrad)" />
+        </g>
+      </svg>
+
+      <!-- Zero-waste broadcast layout -->
+      <div class="layout" id="layout">
+        <!-- Main Column: Title + Priority 16:9 Screen + Voting Scorecard Strip -->
+        <div class="main-col">
+          <header class="top-bar">
+            <h1 class="event-title" id="event-title">
+              <span class="brand-soft">YouEsports</span> Bigg Boss Final Watch Party
+            </h1>
+          </header>
+
+          <div class="frame-box screen-box" data-slot-guide="MAIN SCREEN · 1360 × 765">
+            <span class="halo" aria-hidden="true"></span>
+            <div class="laser-clip" aria-hidden="true"><span class="laser-line"></span></div>
+            <span class="corner tl"></span>
+            <span class="corner tr"></span>
+            <span class="corner bl"></span>
+            <span class="corner br"></span>
+          </div>
+
+          <!-- Open slot sized right under the main screen for your /obs?layout=lower scorecard -->
+          <div class="scorecard-space" aria-hidden="true">
+            <span>Voting Scorecard Space · 1360 × 193</span>
+          </div>
+        </div>
+
+        <!-- Side Column: 3 Generous, Clearly Visible Cameras Watching the Stream -->
+        <aside class="cam-col" aria-label="Cameras">
+          <div class="frame-box cam-card" data-slot-guide="CAM 1 · 464 × 316">
+            <span class="halo" aria-hidden="true"></span>
+            <div class="laser-clip" aria-hidden="true"><span class="laser-line"></span></div>
+            <span class="corner tl"></span>
+            <span class="corner tr"></span>
+            <span class="corner bl"></span>
+            <span class="corner br"></span>
+            <div class="nameplate"><span class="nameplate-text" id="label-c1"></span></div>
+          </div>
+
+          <div class="frame-box cam-card center" data-slot-guide="CAM 2 · 464 × 316">
+            <span class="halo" aria-hidden="true"></span>
+            <div class="laser-clip" aria-hidden="true"><span class="laser-line"></span></div>
+            <span class="corner tl"></span>
+            <span class="corner tr"></span>
+            <span class="corner bl"></span>
+            <span class="corner br"></span>
+            <div class="nameplate"><span class="nameplate-text" id="label-c2"></span></div>
+          </div>
+
+          <div class="frame-box cam-card" data-slot-guide="CAM 3 · 464 × 316">
+            <span class="halo" aria-hidden="true"></span>
+            <div class="laser-clip" aria-hidden="true"><span class="laser-line"></span></div>
+            <span class="corner tl"></span>
+            <span class="corner tr"></span>
+            <span class="corner bl"></span>
+            <span class="corner br"></span>
+            <div class="nameplate"><span class="nameplate-text" id="label-c3"></span></div>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <div class="preview-hint">Preview mode · Press B to toggle background · Press H to toggle name blocks</div>
+
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+
+      var canvas = document.getElementById('canvas');
+      function fitCanvas() {
+        var scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+        canvas.style.transform = 'scale(' + scale + ')';
+      }
+      fitCanvas();
+      window.addEventListener('resize', fitCanvas);
+
+      function setText(id, paramKey) {
+        var val = params.get(paramKey);
+        if (val && val.trim()) {
+          var el = document.getElementById(id);
+          if (el) el.textContent = val.trim();
+        }
+      }
+
+      setText('label-c1', 'c1');
+      setText('label-c2', 'c2');
+      setText('label-c3', 'c3');
+
+      var customTitle = params.get('title');
+      if (customTitle && customTitle.trim()) {
+        document.getElementById('event-title').textContent = customTitle.trim();
+      }
+
+      // Mirror cameras to the left side when ?swap=1
+      if (params.get('swap') === '1') {
+        document.getElementById('layout').classList.add('swap');
+        document.getElementById('screen-hole').setAttribute('x', '524');
+        document.getElementById('cam1-hole').setAttribute('x', '36');
+        document.getElementById('cam2-hole').setAttribute('x', '36');
+        document.getElementById('cam3-hole').setAttribute('x', '36');
+      }
+
+      if (params.get('plates') === '0') {
+        document.body.classList.add('hide-plates');
+      }
+
+      if (params.get('bg') === '0') {
+        document.body.classList.add('no-bg');
+      }
+
+      if (params.get('preview') === '1') {
+        document.body.classList.add('preview-mode');
+      }
+
+      window.addEventListener('keydown', function (e) {
+        if (e.key === 'b' || e.key === 'B') {
+          document.body.classList.toggle('no-bg');
+        } else if (e.key === 'p' || e.key === 'P') {
+          document.body.classList.toggle('preview-mode');
+        } else if (e.key === 'h' || e.key === 'H') {
+          document.body.classList.toggle('hide-plates');
+        }
+      });
+
+      // Spawn subtle rising crimson & gold ambient ember particles inside the masked background
+      var embersLayer = document.getElementById('embers-layer');
+      if (embersLayer) {
+        var ns = 'http://www.w3.org/2000/svg';
+        var emberConfigs = [
+          { x: 140, y: 1090, r: 2.2, dur: '13s', delay: '-2s', drift: '32px', color: '#ff4254', alpha: '0.7' },
+          { x: 310, y: 1095, r: 1.6, dur: '16s', delay: '-9s', drift: '-22px', color: '#ffd88a', alpha: '0.55' },
+          { x: 520, y: 1090, r: 2.6, dur: '14s', delay: '-4s', drift: '28px', color: '#ff2438', alpha: '0.68' },
+          { x: 690, y: 1095, r: 1.8, dur: '19s', delay: '-11s', drift: '-34px', color: '#ffd88a', alpha: '0.5' },
+          { x: 880, y: 1090, r: 2.1, dur: '15s', delay: '-1s', drift: '24px', color: '#ff5263', alpha: '0.65' },
+          { x: 1060, y: 1095, r: 1.5, dur: '17s', delay: '-6s', drift: '-20px', color: '#ffd88a', alpha: '0.48' },
+          { x: 1210, y: 1090, r: 2.8, dur: '12s', delay: '-8s', drift: '36px', color: '#ff2438', alpha: '0.72' },
+          { x: 1380, y: 1095, r: 1.9, dur: '18s', delay: '-3s', drift: '-28px', color: '#ff6474', alpha: '0.58' },
+          { x: 1540, y: 1090, r: 2.3, dur: '14s', delay: '-12s', drift: '20px', color: '#ffd88a', alpha: '0.6' },
+          { x: 1710, y: 1095, r: 2.0, dur: '16s', delay: '-5s', drift: '-30px', color: '#ff2438', alpha: '0.68' },
+          { x: 1840, y: 1090, r: 1.7, dur: '15s', delay: '-10s', drift: '18px', color: '#ffd88a', alpha: '0.5' },
+          { x: 70, y: 1095, r: 2.4, dur: '17s', delay: '-14s', drift: '26px', color: '#ff384c', alpha: '0.64' },
+          { x: 430, y: 1095, r: 1.4, dur: '20s', delay: '-7s', drift: '-18px', color: '#ff707f', alpha: '0.48' },
+          { x: 960, y: 1090, r: 2.5, dur: '13s', delay: '-11s', drift: '30px', color: '#ffd88a', alpha: '0.6' },
+          { x: 1460, y: 1095, r: 1.6, dur: '19s', delay: '-15s', drift: '-24px', color: '#ff4254', alpha: '0.55' },
+          { x: 1630, y: 1090, r: 2.2, dur: '14s', delay: '-2s', drift: '22px', color: '#ff2438', alpha: '0.65' },
+        ];
+
+        emberConfigs.forEach(function (cfg) {
+          var c = document.createElementNS(ns, 'circle');
+          c.setAttribute('cx', String(cfg.x));
+          c.setAttribute('cy', String(cfg.y));
+          c.setAttribute('r', String(cfg.r));
+          c.setAttribute('fill', cfg.color);
+          c.setAttribute('class', 'bg-ember');
+          c.style.setProperty('--dur', cfg.dur);
+          c.style.setProperty('--delay', cfg.delay);
+          c.style.setProperty('--drift', cfg.drift);
+          c.style.setProperty('--alpha', cfg.alpha);
+          embersLayer.appendChild(c);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
